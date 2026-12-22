@@ -51,7 +51,7 @@ jobs:
       # bedsets export under SQLAlchemy 2.1.
       # uv + CPU torch: bbconf pulls in geniml[ml]; the default CUDA torch wheels
       # made pip take 10-12 min.
-      run: uv pip install --system --torch-backend cpu 'bedboss>=0.12.1'
+      run: uv pip install --system --torch-backend cpu 'bedboss @ git+https://github.com/databio/bedboss.git@dev'
 
     - name: Disk before
       run: df -h "$RUNNER_TEMP" /
