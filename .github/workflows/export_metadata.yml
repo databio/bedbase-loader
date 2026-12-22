@@ -76,6 +76,16 @@ jobs:
         AWS_ENDPOINT_URL: ${{ secrets.AWS_ENDPOINT_URL }}
         AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        QDRANT_HOST: ${{ secrets.QDRANT_HOST }}
+        QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+
+    - name: Keep dry-run files
+      if: github.event_name == 'workflow_dispatch' && !inputs.publish
+      uses: actions/upload-artifact@v7
+      with:
+        name: exports
+        path: ${{ runner.temp }}/exports
+        retention-days: 3
 
     - name: Disk after
       if: always()
