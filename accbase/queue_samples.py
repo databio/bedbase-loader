@@ -9,21 +9,22 @@ This script:
 3. Inserts new samples into the accbase sample queue via AccbaseDBAgent
 """
 import argparse
+import sys
 
 import yacman
-from pephubclient import PEPHubClient
+from peppy.pephubclient import PEPHubClient
 
 from db_agent import AccbaseDBAgent
 
 
 def queue_project_samples(phc, agent, namespace, project_name, tag="default"):
-    """Queue all samples from a single project. Returns count of newly queued samples."""
+    """Queue all samples from a project. Returns the number newly queued, or None if it did not load."""
     registry = f"{namespace}/{project_name}:{tag}"
     try:
         pep = phc.load_project(registry)
     except Exception as e:
         print(f"  Warning: Could not load project {registry}: {e}")
-        return 0
+        return None
 
     queued = 0
     for sample in pep.samples:
@@ -54,16 +55,20 @@ def main():
     agent = AccbaseDBAgent.from_config(config)
 
     total_queued = 0
+    failed = 0
 
     if args.gse:
         print(f"Queueing samples from {namespace}/{args.gse}")
-        total_queued = queue_project_samples(phc, agent, namespace, args.gse)
+        queued = queue_project_samples(phc, agent, namespace, args.gse)
+        total_queued = queued or 0
+        failed = queued is None
     else:
         print(f"Querying projects in namespace: {namespace}")
         print(f"Date range: {args.start_date} to {args.end_date}")
 
         try:
-            result = phc.find_project(namespace=namespace)
+            # tag="" means any tag. Left out, the client sends "None" and finds nothing.
+            result = phc.find_project(namespace=namespace, tag="")
             print(f"Query result type: {type(result)}, count: {getattr(result, 'count', 'N/A')}")
             projects = result.results if hasattr(result, 'results') else []
             print(f"Projects list length: {len(projects)}")
@@ -71,10 +76,10 @@ def main():
             print(f"Error listing projects: {e}")
             import traceback
             traceback.print_exc()
-            projects = []
+            sys.exit(1)
 
         if not projects:
-            print(f"No projects found in namespace {namespace}")
+            sys.exit(f"No projects found in namespace {namespace}")
         else:
             print(f"Found {len(projects)} projects in {namespace}")
 
@@ -90,9 +95,13 @@ def main():
                     project_tag = 'default'
 
                 print(f"Processing: {project_name}:{project_tag}")
-                total_queued += queue_project_samples(phc, agent, namespace, project_name, project_tag)
+                queued = queue_project_samples(phc, agent, namespace, project_name, project_tag)
+                total_queued += queued or 0
+                failed += queued is None
 
     print(f"\nQueued {total_queued} new samples for downstream processing")
+    if failed:
+        sys.exit(f"Could not load {failed} projects")
 
 
 if __name__ == '__main__':
