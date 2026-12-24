@@ -6,11 +6,16 @@ samples for downstream processing. Connection details come from
 environment variables by default (mirroring the workflow secrets).
 """
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Session, SQLModel, create_engine, select
+
+
+def utcnow() -> datetime:
+    """Current time with its time zone. sqlmodel refuses dates without one."""
+    return datetime.now(timezone.utc)
 
 
 class QueuedSample(SQLModel, table=True):
@@ -22,8 +27,8 @@ class QueuedSample(SQLModel, table=True):
     project_name: str = Field(max_length=255, index=True)
     pephub_registry: str = Field(max_length=255)
     status: str = Field(default="pending", max_length=50)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 class AccbaseDBAgent:
@@ -43,7 +48,11 @@ class AccbaseDBAgent:
         password = password or os.environ["ACCBASE_POSTGRES_PASSWORD"]
 
         url = f"postgresql+psycopg://{user}:{password}@{host}:{port}/{database}"
-        self.engine = create_engine(url, echo=echo)
+        # The table's date columns have no time zone, so Postgres converts to the
+        # time zone of the connection. Keep it at UTC, like the rows already there.
+        self.engine = create_engine(
+            url, echo=echo, connect_args={"options": "-c timezone=UTC"}
+        )
         SQLModel.metadata.create_all(self.engine)
 
     @classmethod
@@ -111,7 +120,7 @@ class AccbaseDBAgent:
             if not entry:
                 return False
             entry.status = status
-            entry.updated_at = datetime.utcnow()
+            entry.updated_at = utcnow()
             session.add(entry)
             session.commit()
             return True
